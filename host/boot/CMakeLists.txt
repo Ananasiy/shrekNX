@@ -29,7 +29,7 @@ if(SNX_VARIANT STREQUAL "rus")
 else()
   set(boot_title "Shrek 2")
 endif()
-snx_add_app(snx_boot TITLE "${boot_title}" ICON "${boot_icon}" SOURCES main.c input.c prof.c config.c $<TARGET_OBJECTS:snx_hle>
+snx_add_app(snx_boot TITLE "${boot_title}" ICON "${boot_icon}" SOURCES main.c input.c rumble_mix.c prof.c config.c $<TARGET_OBJECTS:snx_hle>
             LIBS ${boot_libs} snx_gen_hle_stubs snx_runtime snx_sdl2 snx_audio snx_font)
 target_include_directories(snx_boot PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 # горячие функции подряд в начале .text (порядок — tools/probe/hotorder.py по профилю SNX_PROF): кеш инструкций и

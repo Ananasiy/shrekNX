@@ -21,3 +21,6 @@ void bink_video_flush(bink_video *v);  // перед декодирование�
 int bink_video_decode(bink_video *v, const u8 *packet, u32 size, int key);  // 0 — кадр готов
 // последний декодированный кадр -> поверхность (тип BINKSURFACE* в младших 4 битах flags), с (x, y), не больше rows строк
 void bink_video_copy(bink_video *v, u8 *dst, u32 pitch, u32 rows, u32 x, u32 y, u32 flags);
+
+// Открыт ли сейчас файловый видеоролик Bink (не BINKFROMMEMORY и w/h > 0); безопасно из любого потока.
+int bink_is_playing(void);

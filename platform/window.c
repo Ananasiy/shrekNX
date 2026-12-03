@@ -11,6 +11,8 @@
 
 #include "platform/gl.h"
 #include "platform/platform.h"
+#include "platform/switch/nxfps.h"
+#include "runtime/rt.h"
 
 plat_event_fn plat_on_event;
 void (*plat_on_tick)(void);
@@ -28,7 +30,10 @@ static _Atomic int g_focused = 1;
 static _Atomic int g_screen_w;
 static _Atomic int g_screen_h;
 static _Atomic int g_screen_mode_dirty;
+static _Atomic uint64_t g_mode_dirty_ns;  // 0 — нет отложенной смены; иначе время последнего изменения (нс, >= 1)
 static _Atomic int g_gl_loaded;
+
+#define MODE_DEBOUNCE_NS 250000000ull  // 250 мс дебаунса при переключении док <-> портатив / QM
 #ifdef __SWITCH__
 static AppletHookCookie g_applet_cookie;
 static int g_applet_hooked;
@@ -46,6 +51,7 @@ static void handle_focus(int focused)
     focused = focused ? 1 : 0;
     if (atomic_exchange(&g_focused, focused) == focused)
         return;
+    nxfps_pause(!focused);
     if (plat_on_focus)
         plat_on_focus(focused);
 }
@@ -79,6 +85,7 @@ static void update_screen_mode(int notify)
 #endif
         if (notify) {
             atomic_store(&g_screen_mode_dirty, 1);
+            plat_mark_mode_dirty();
             if (plat_on_screen_mode)
                 plat_on_screen_mode(w, h);
         }
@@ -122,6 +129,7 @@ int plat_init(void)
     }
     atomic_store(&g_quit, 0);
     atomic_store(&g_screen_mode_dirty, 0);
+    atomic_store_explicit(&g_mode_dirty_ns, 0, memory_order_relaxed);
 #ifdef __SWITCH__
     if (!g_applet_hooked) {
         appletHook(&g_applet_cookie, on_applet_hook, NULL);
@@ -365,6 +373,31 @@ int plat_take_screen_mode_changed(int *w, int *h)
     return 1;
 }
 
+void plat_mark_mode_dirty(void)
+{
+    uint64_t t = rt_ticks_ns();
+    if (!t)
+        t = 1;
+    atomic_store_explicit(&g_mode_dirty_ns, t, memory_order_release);
+}
+
+int plat_poll_mode_change(uint64_t now_ns)
+{
+    uint64_t t = atomic_load_explicit(&g_mode_dirty_ns, memory_order_acquire);
+    if (!t || now_ns < t || now_ns - t < MODE_DEBOUNCE_NS)
+        return 0;
+    return atomic_compare_exchange_strong_explicit(&g_mode_dirty_ns, &t, 0, memory_order_acq_rel, memory_order_relaxed);
+}
+
+int plat_is_docked(void)
+{
+#ifdef __SWITCH__
+    return appletGetOperationMode() == AppletOperationMode_Console ? 1 : 0;
+#else
+    return 0;
+#endif
+}
+
 void plat_drawable_size(int *w, int *h)
 {
     if (g_win)
@@ -375,6 +408,8 @@ void plat_drawable_size(int *w, int *h)
 
 void plat_swap(void)
 {
-    if (g_win)
+    if (g_win) {
         SDL_GL_SwapWindow(g_win);
+        nxfps_on_present();
+    }
 }
